@@ -1,0 +1,31 @@
+schema: 1
+on:
+  push: { branches: [main, codex/gpui-migration] }
+  pull_request: { branches: [main] }
+jobs:
+  windows:
+    runs_on: { os: windows, labels: [egress] }
+    resources: { cpu: 4, memory: "8GiB", disk: "30GiB" }
+    timeout: 1h30m
+    env:
+      CARGO_HOME: C:/cache/cargo
+      CARGO_TERM_COLOR: always
+      CARGO_BUILD_WARNINGS: deny
+    cache:
+      - name: crates-windows
+        class: downloads
+        key: "crates-windows-${{ hash_files('Cargo.lock') }}"
+        paths: [/cache/cargo]
+    steps:
+      # The version and the components are in rust-toolchain.toml.
+      - id: toolchain
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+      - { id: fmt, run: cargo fmt --all -- --check }
+      - { id: clippy, run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings }
+      - { id: test, run: cargo test --workspace --all-features --locked }
+      - { id: release, run: cargo build --release --workspace --locked }
+      # Nothing is built when the crates cache already has it.
+      - { id: cargo-deny, run: cargo install cargo-deny --locked }
+      - { id: deny, run: cargo deny check }
